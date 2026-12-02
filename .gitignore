@@ -1,0 +1,41 @@
+# Dependencies & virtual environments
+node_modules/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment & secret files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+credentials*.json
+*secret*
+
+# Local databases & runtime data
+*.db
+*.sqlite
+*.sqlite3
+bellyconnect.db
+
+# Build outputs & logs
+dist/
+build/
+out/
+.next/
+*.log
+
+# IDE & OS clutter
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

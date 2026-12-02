@@ -1,0 +1,2 @@
+# BellyConnect runs purely on the Python 3.9+ standard library (http.server, sqlite3, json, unittest).
+# No third-party pip packages are required to run the MVP locally.
