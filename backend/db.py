@@ -14,7 +14,10 @@ from backend.matching import (
     compute_volumetric_weight,
 )
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bellyconnect.db")
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+DEFAULT_DB_PATH = os.path.join("/tmp" if _IS_SERVERLESS else _ROOT_DIR, "bellyconnect.db")
+DB_PATH = os.environ.get("BELLYCONNECT_DB_PATH") or DEFAULT_DB_PATH
 
 SHIPMENT_STATUSES = [
     "Booking Confirmed",

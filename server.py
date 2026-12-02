@@ -6,6 +6,7 @@ import json
 import mimetypes
 import os
 import sys
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict
@@ -36,8 +37,23 @@ from backend.matching import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 
+_DB_INIT_LOCK = threading.Lock()
+_INITIALIZED_DBS: set[str] = set()
 
-class BellyConnectHandler(BaseHTTPRequestHandler):
+
+def ensure_db_initialized(db_path: str) -> None:
+    """Lazily initialize SQLite database once per path (supports Vercel cold starts)."""
+    if db_path in _INITIALIZED_DBS and os.path.exists(db_path):
+        return
+    with _DB_INIT_LOCK:
+        if db_path not in _INITIALIZED_DBS or not os.path.exists(db_path):
+            init_db(db_path)
+            _INITIALIZED_DBS.add(db_path)
+
+
+class handler(BaseHTTPRequestHandler):
+    """Vercel & local HTTP request handler (exported as top-level `handler`)."""
+
     server_version = "BellyConnectMVP/1.0"
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -54,7 +70,7 @@ class BellyConnectHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> Dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0"))
+        length = int(self.headers.get("Content-Length") or "0")
         if length <= 0:
             return {}
         raw = self.rfile.read(length).decode("utf-8")
@@ -88,8 +104,9 @@ class BellyConnectHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path
+        ensure_db_initialized(DB_PATH)
+        parsed = urlparse(self.path or "/")
+        path = parsed.path or "/"
 
         if path == "/api/health":
             self._send_json({"ok": True, "service": "BellyConnect MVP", "simulated": True})
@@ -106,8 +123,9 @@ class BellyConnectHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Endpoint not found"}, HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
-        parsed = urlparse(self.path)
-        path = parsed.path
+        ensure_db_initialized(DB_PATH)
+        parsed = urlparse(self.path or "/")
+        path = parsed.path or "/"
 
         try:
             body = self._read_json()
@@ -239,9 +257,12 @@ class BellyConnectHandler(BaseHTTPRequestHandler):
             self._send_json({"error": f"Server error: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
+BellyConnectHandler = handler
+
+
 def run_server(port: int = 8080) -> None:
-    init_db(DB_PATH)
-    server = ThreadingHTTPServer(("127.0.0.1", port), BellyConnectHandler)
+    ensure_db_initialized(DB_PATH)
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     print(f"BellyConnect MVP running at http://127.0.0.1:{port}", flush=True)
     try:
         server.serve_forever()

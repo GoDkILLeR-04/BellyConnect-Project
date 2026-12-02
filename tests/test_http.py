@@ -2,11 +2,13 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import server
 from backend.db import init_db
@@ -45,6 +47,25 @@ class BellyConnectHttpTest(unittest.TestCase):
         )
         with urllib.request.urlopen(req) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_vercel_entrypoint_and_health(self) -> None:
+        self.assertTrue(hasattr(server, "handler"))
+        self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))
+
+        code, ctype, health_raw = self._get("/api/health")
+        self.assertEqual(code, 200)
+        self.assertIn("application/json", ctype)
+        health = json.loads(health_raw.decode("utf-8"))
+        self.assertTrue(health["ok"])
+
+        env = dict(os.environ, VERCEL="1")
+        out = subprocess.check_output(
+            [sys.executable, "-c", "import server, backend.db; print(backend.db.DB_PATH); print(hasattr(server, 'handler'))"],
+            env=env,
+            text=True,
+        ).strip().splitlines()
+        self.assertEqual(out[0], "/tmp/bellyconnect.db")
+        self.assertEqual(out[1], "True")
 
     def test_frontend_assets_and_api_flow(self) -> None:
         code, ctype, html = self._get("/")
